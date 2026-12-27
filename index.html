@@ -498,5 +498,48 @@
     const root = ReactDOM.createRoot(document.getElementById('root'));
     root.render(<App />);
   </script>
+  <!-- === VIDYA COACHING PIN LOCK START === -->
+<div id="arun-pin-lock" style="position:fixed;inset:0;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:center;z-index:999999;font-family:sans-serif;padding:20px;">
+  <div style="background:#1e293b;padding:28px 24px;border-radius:16px;text-align:center;width:100%;max-width:320px;box-shadow:0 10px 30px rgba(0,0,0,0.4);">
+    <h2 style="margin:0 0 6px;font-size:22px;color:#38bdf8;">Vidya Coaching</h2>
+    <p style="margin:0 0 18px;font-size:14px;color:#cbd5e1;">ऐप खोलने के लिए 4 अंकों का PIN डालें</p>
+    <input id="arun-pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••"
+      style="width:100%;padding:12px;font-size:24px;letter-spacing:10px;text-align:center;border-radius:10px;border:2px solid #334155;background:#0f172a;color:#fff;outline:none;box-sizing:border-box;" />
+    <p id="arun-pin-err" style="color:#f87171;font-size:13px;margin:10px 0 0;min-height:18px;"></p>
+    <button onclick="checkArunPin()"
+      style="width:100%;margin-top:12px;padding:12px;font-size:16px;font-weight:bold;border:none;border-radius:10px;background:#0284c7;color:#fff;cursor:pointer;">
+      अनलॉक करें (Unlock)
+    </button>
+  </div>
+</div>
+
+<script>
+  (function() {
+    // यहाँ अपना मनपसंद 4 अंकों का PIN लिखें (अभी 1234 है)
+    const SECRET_PIN = "1234";
+
+    if (sessionStorage.getItem("vidya_unlocked") === "yes") {
+      document.getElementById("arun-pin-lock").style.display = "none";
+    }
+
+    window.checkArunPin = function() {
+      const val = document.getElementById("arun-pin-input").value.trim();
+      const err = document.getElementById("arun-pin-err");
+      if (val === SECRET_PIN) {
+        sessionStorage.setItem("vidya_unlocked", "yes");
+        document.getElementById("arun-pin-lock").style.display = "none";
+      } else {
+        err.textContent = "गलत PIN! दोबारा कोशिश करें।";
+        document.getElementById("arun-pin-input").value = "";
+      }
+    };
+
+    document.getElementById("arun-pin-input").addEventListener("keydown", function(e) {
+      if (e.key === "Enter") checkArunPin();
+    });
+  })();
+</script>
+<!-- === VIDYA COACHING PIN LOCK END === -->
+
 </body>
 </html>
