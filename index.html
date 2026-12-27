@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Vidya Coaching" />
+  <title>VIDYA COACHING CENTER by Arun Sir</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+
+    const STORAGE_KEY = 'vidya_coaching_arun_sir_v1';
+
+    const getISTDate = () => {
+      try {
+        return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      } catch {
+        return new Date().toISOString().slice(0, 10);
+      }
+    };
+
+    const formatDDMMYYYY = (iso) => {
+      if (!iso) return '-';
+      const parts = iso.split('-');
+      if (parts.length !== 3) return iso;
+      return `${parts[2]}-${parts[1]}-${parts[0]}`;
+    };
+
+    const loadData = () => {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch {}
+      return {
+        students: [],
+        attendance: {}, // { 'YYYY-MM-DD': { studentId: 'P'|'A'|'L'|'LT' } }
+        payments: [],
+        settings: {
+          instituteName: 'VIDYA COACHING CENTER by Arun Sir',
+          instituteHindi: 'विद्या कोचिंग सेंटर by अरुण सर',
+          address: 'कोसमाही / औरुगेरुआ, हंटरगंज, चतरा, झारखण्ड',
+          phone: ''
+        }
+      };
+    };
+
+    function App() {
+      const [data, setData] = useState(loadData);
+      const [lang, setLang] = useState('hi');
+      const [tab, setTab] = useState('dashboard');
+      const [menuOpen, setMenuOpen] = useState(false);
+
+      // Attendance state
+      const [attDate, setAttDate] = useState(getISTDate());
+      const [attClassFilter, setAttClassFilter] = useState('All');
+
+      // Student form state
+      const [showAddStudent, setShowAddStudent] = useState(false);
+      const [search, setSearch] = useState('');
+      const [newStudent, setNewStudent] = useState({
+        name: '', fatherName: '', mobile: '', className: 'Class 10', batch: 'Morning', monthlyFee: '500'
+      });
+
+      // Payment form state
+      const [showAddPayment, setShowAddPayment] = useState(false);
+      const [newPayment, setNewPayment] = useState({
+        studentId: '', month: getISTDate().slice(0, 7), amount: '', method: 'Cash'
+      });
+
+      useEffect(() => {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        } catch {}
+      }, [data]);
+
+      const t = (hi, en) => (lang === 'hi' ? hi : en);
+
+      const classes = ['All', 'Class 4', 'Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12'];
+
+      const stats = useMemo(() => {
+        const active = data.students.filter(s => s.active !== false);
+        const todayAtt = data.attendance[attDate] || {};
+        let present = 0, absent = 0, leave = 0;
+        active.forEach(s => {
+          const st = todayAtt[s.id];
+          if (st === 'P' || st === 'LT') present++;
+          else if (st === 'A') absent++;
+          else if (st === 'L') leave++;
+        });
+        const totalExpectedFee = active.reduce((sum, s) => sum + Number(s.monthlyFee || 0), 0);
+        const currentMonth = getISTDate().slice(0, 7);
+        const collected = data.payments
+          .filter(p => p.month === currentMonth)
+          .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+        return {
+          totalStudents: data.students.length,
+          activeStudents: active.length,
+          present, absent, leave,
+          totalExpectedFee, collected,
+          pending: Math.max(0, totalExpectedFee - collected)
+        };
+      }, [data, attDate]);
+
+      const handleAddStudent = (e) => {
+        e.preventDefault();
+        if (!newStudent.name.trim()) return;
+        const nextNum = data.students.length + 1;
+        const id = `VCC-${String(nextNum).padStart(3, '0')}`;
+        const student = {
+          id,
+          name: newStudent.name.trim(),
+          fatherName: newStudent.fatherName.trim(),
+          mobile: newStudent.mobile.trim(),
+          className: newStudent.className,
+          batch: newStudent.batch,
+          monthlyFee: Number(newStudent.monthlyFee || 0),
+          admissionDate: getISTDate(),
+          active: true
+        };
+        setData(prev => ({ ...prev, students: [student, ...prev.students] }));
+        setNewStudent({ name: '', fatherName: '', mobile: '', className: 'Class 10', batch: 'Morning', monthlyFee: '500' });
+        setShowAddStudent(false);
+      };
+
+      const deleteStudent = (id) => {
+        if (!confirm(t('क्या आप इस छात्र को हटाना चाहते हैं?', 'Are you sure you want to delete this student?'))) return;
+        setData(prev => ({ ...prev, students: prev.students.filter(s => s.id !== id) }));
+      };
+
+      const markAttendance = (studentId, status) => {
+        setData(prev => ({
+          ...prev,
+          attendance: {
+            ...prev.attendance,
+            [attDate]: {
+              ...(prev.attendance[attDate] || {}),
+              [studentId]: status
+            }
+          }
+        }));
+      };
+
+      const markAll = (status) => {
+        const filtered = data.students.filter(s => s.active !== false && (attClassFilter === 'All' || s.className === attClassFilter));
+        const dayObj = { ...(data.attendance[attDate] || {}) };
+        filtered.forEach(s => { dayObj[s.id] = status; });
+        setData(prev => ({ ...prev, attendance: { ...prev.attendance, [attDate]: dayObj } }));
+      };
+
+      const handleAddPayment = (e) => {
+        e.preventDefault();
+        const student = data.students.find(s => s.id === newPayment.studentId);
+        if (!student || !newPayment.amount) return;
+        const payment = {
+          txId: `TXN-${Date.now().toString().slice(-6)}`,
+          studentId: student.id,
+          studentName: student.name,
+          className: student.className,
+          month: newPayment.month,
+          amount: Number(newPayment.amount),
+          method: newPayment.method,
+          date: getISTDate()
+        };
+        setData(prev => ({ ...prev, payments: [payment, ...prev.payments] }));
+        setNewPayment({ studentId: '', month: getISTDate().slice(0, 7), amount: '', method: 'Cash' });
+        setShowAddPayment(false);
+      };
+
+      const clearAllData = () => {
+        if (!confirm(t('क्या आप सारा डेटा साफ़ करना चाहते हैं?', 'Clear all data permanently?'))) return;
+        setData({ students: [], attendance: {}, payments: [], settings: data.settings });
+      };
+
+      const filteredStudents = data.students.filter(s =>
+        s.name.toLowerCase().includes(search.toLowerCase()) ||
+        s.id.toLowerCase().includes(search.toLowerCase()) ||
+        s.className.toLowerCase().includes(search.toLowerCase())
+      );
+
+      const attStudents = data.students.filter(s =>
+        s.active !== false && (attClassFilter === 'All' || s.className === attClassFilter)
+      );
+
+      const navItems = [
+        { id: 'dashboard', label: t('डैशबोर्ड', 'Dashboard'), icon: '📊' },
+        { id: 'students', label: t('छात्र (Students)', 'Students'), icon: '👨‍🎓' },
+        { id: 'attendance', label: t('हाज़िरी (Attendance)', 'Attendance'), icon: '✅' },
+        { id: 'fees', label: t('फीस (Fees)', 'Fees'), icon: '₹' },
+        { id: 'settings', label: t('सेटिंग्स', 'Settings'), icon: '⚙️' },
+      ];
+
+      return (
+        <div className="min-h-screen flex flex-col md:flex-row bg-slate-50">
+          {/* Mobile Header */}
+          <header className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between md:hidden sticky top-0 z-30 shadow">
+            <div className="flex items-center gap-2">
+              <button onClick={() => setMenuOpen(!menuOpen)} className="text-2xl leading-none px-1">☰</button>
+              <div>
+                <h1 className="font-bold text-sm leading-tight">{t('विद्या कोचिंग सेंटर', 'VIDYA COACHING CENTER')}</h1>
+                <p className="text-[11px] text-sky-300">by Arun Sir</p>
+              </div>
+            </div>
+            <button onClick={() => setLang(lang === 'hi' ? 'en' : 'hi')} className="text-xs bg-sky-600 px-2.5 py-1 rounded font-semibold">
+              {lang === 'hi' ? 'EN' : 'हिंदी'}
+            </button>
+          </header>
+
+          {/* Sidebar */}
+          <aside className={`${menuOpen ? 'block' : 'hidden'} md:block w-full md:w-64 bg-slate-900 text-white shrink-0 z-20`}>
+            <div className="p-4 border-b border-slate-700 hidden md:block">
+              <h1 className="font-extrabold text-lg leading-tight text-white">VIDYA COACHING</h1>
+              <p className="text-xs text-sky-300 font-medium">CENTER by Arun Sir</p>
+            </div>
+            <nav className="p-2 space-y-1">
+              {navItems.map(item => (
+                <button
+                  key={item.id}
+                  onClick={() => { setTab(item.id); setMenuOpen(false); }}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition ${
+                    tab === item.id ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <span className="w-5 text-center">{item.icon}</span>
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </nav>
+            <div className="p-4 border-t border-slate-700 hidden md:block">
+              <button onClick={() => setLang(lang === 'hi' ? 'en' : 'hi')} className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold">
+                {lang === 'hi' ? 'Switch to English' : 'हिंदी में बदलें'}
+              </button>
+            </div>
+          </aside>
+
+          {/* Main Content */}
+          <main className="flex-1 p-4 md:p-6 max-w-5xl mx-auto w-full pb-20">
+            {/* DASHBOARD */}
+            {tab === 'dashboard' && (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-xl font-bold text-slate-900">{t('नमस्ते, अरुण सर!', 'Welcome, Arun Sir!')}</h2>
+                    <p className="text-xs text-slate-500">{t('आज की तारीख:', 'Today:')} {formatDDMMYYYY(getISTDate())}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={() => { setTab('students'); setShowAddStudent(true); }} className="bg-slate-900 text-white px-3 py-2 rounded-lg text-xs font-semibold">
+                      + {t('नया छात्र', 'Add Student')}
+                    </button>
+                    <button onClick={() => setTab('attendance')} className="bg-sky-600 text-white px-3 py-2 rounded-lg text-xs font-semibold">
+                      {t('हाज़िरी लगाएं', 'Mark Attendance')}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <p className="text-xs text-slate-500">{t('कुल छात्र', 'Total Students')}</p>
+                    <p className="text-2xl font-extrabold text-slate-900 mt-1">{stats.totalStudents}</p>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <p className="text-xs text-slate-500">{t('आज उपस्थित (P)', 'Present Today')}</p>
+                    <p className="text-2xl font-extrabold text-emerald-600 mt-1">{stats.present}</p>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <p className="text-xs text-slate-500">{t('आज अनुपस्थित (A)', 'Absent Today')}</p>
+                    <p className="text-2xl font-extrabold text-rose-600 mt-1">{stats.absent}</p>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <p className="text-xs text-slate-500">{t('इस माह जमा फीस', 'Fees Collected')}</p>
+                    <p className="text-2xl font-extrabold text-sky-600 mt-1">₹{stats.collected}</p>
+                  </div>
+                </div>
+
+                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                  <h3 className="font-bold text-sm mb-2">{t('फीस सारांश (इस महीना)', 'Monthly Fee Summary')}</h3>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="bg-slate-50 p-3 rounded-lg">
+                      <p className="text-[11px] text-slate-500">{t('कुल फीस', 'Expected')}</p>
+                      <p className="font-bold text-slate-800">₹{stats.totalExpectedFee}</p>
+                    </div>
+                    <div className="bg-emerald-50 p-3 rounded-lg">
+                      <p className="text-[11px] text-emerald-700">{t('जमा', 'Collected')}</p>
+                      <p className="font-bold text-emerald-700">₹{stats.collected}</p>
+                    </div>
+                    <div className="bg-amber-50 p-3 rounded-lg">
+                      <p className="text-[11px] text-amber-700">{t('बाकी', 'Pending')}</p>
+                      <p className="font-bold text-amber-700">₹{stats.pending}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* STUDENTS */}
+            {tab === 'students' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-xl font-bold">{t('छात्र सूची', 'Students')} ({data.students.length})</h2>
+                  <button onClick={() => setShowAddStudent(!showAddStudent)} className="bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-semibold">
+                    {showAddStudent ? t('बंद करें', 'Close') : `+ ${t('नया छात्र जोड़ें', 'Add Student')}`}
+                  </button>
+                </div>
+
+                {showAddStudent && (
+                  <form onSubmit={handleAddStudent} className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <input required placeholder={t('छात्र का नाम *', 'Student Name *')} value={newStudent.name} onChange={e => setNewStudent({...newStudent, name: e.target.value})} className="border p-2.5 rounded-lg text-sm" />
+                    <input placeholder={t('पिता का नाम', "Father's Name")} value={newStudent.fatherName} onChange={e => setNewStudent({...newStudent, fatherName: e.target.value})} className="border p-2.5 rounded-lg text-sm" />
+                    <input placeholder={t('मोबाइल नंबर', 'Mobile Number')} type="tel" value={newStudent.mobile} onChange={e => setNewStudent({...newStudent, mobile: e.target.value})} className="border p-2.5 rounded-lg text-sm" />
+                    <select value={newStudent.className} onChange={e => setNewStudent({...newStudent, className: e.target.value})} className="border p-2.5 rounded-lg text-sm">
+                      {classes.filter(c => c !== 'All').map(c => <option key={c}>{c}</option>)}
+                    </select>
+                    <select value={newStudent.batch} onChange={e => setNewStudent({...newStudent, batch: e.target.value})} className="border p-2.5 rounded-lg text-sm">
+                      <option>Morning</option>
+                      <option>Afternoon</option>
+                      <option>Evening</option>
+                    </select>
+                    <input placeholder={t('मासिक फीस (₹)', 'Monthly Fee (₹)')} type="number" value={newStudent.monthlyFee} onChange={e => setNewStudent({...newStudent, monthlyFee: e.target.value})} className="border p-2.5 rounded-lg text-sm" />
+                    <button type="submit" className="md:col-span-2 bg-sky-600 text-white py-2.5 rounded-lg font-bold text-sm">
+                      {t('छात्र सेव करें', 'Save Student')}
+                    </button>
+                  </form>
+                )}
+
+                <input
+                  placeholder={t('नाम, ID या क्लास से खोजें...', 'Search by name, ID or class...')}
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  className="w-full bg-white border p-2.5 rounded-lg text-sm"
+                />
+
+                {filteredStudents.length === 0 ? (
+                  <div className="bg-white p-8 rounded-xl text-center text-slate-500 text-sm border">
+                    {t('अभी कोई छात्र नहीं जोड़ा गया है। ऊपर "+ नया छात्र जोड़ें" पर क्लिक करें।', 'No students added yet. Click "+ Add Student" above.')}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {filteredStudents.map(s => (
+                      <div key={s.id} className="bg-white p-3.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-slate-900">{s.name} <span className="text-xs font-normal text-slate-500">({s.id})</span></div>
+                          <div className="text-xs text-slate-600">{s.className} • {s.batch} • ₹{s.monthlyFee}/{t('माह', 'mo')}</div>
+                          {s.mobile && <div className="text-xs text-sky-700 mt-0.5">📞 {s.mobile}</div>}
+                        </div>
+                        <button onClick={() => deleteStudent(s.id)} className="text-xs bg-rose-50 text-rose-600 px-3 py-1.5 rounded-lg font-semibold">
+                          {t('हटाएं', 'Delete')}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ATTENDANCE */}
+            {tab === 'attendance' && (
+              <div className="space-y-4">
+                <h2 className="text-xl font-bold">{t('दैनिक हाज़िरी', 'Daily Attendance')}</h2>
+                <div className="bg-white p-4 rounded-xl border border-slate-200 flex flex-wrap gap-2 items-center">
+                  <input type="date" value={attDate} onChange={e => setAttDate(e.target.value)} className="border p-2 rounded-lg text-sm" />
+                  <select value={attClassFilter} onChange={e => setAttClassFilter(e.target.value)} className="border p-2 rounded-lg text-sm">
+                    {classes.map(c => <option key={c} value={c}>{c === 'All' ? t('सभी क्लास', 'All Classes') : c}</option>)}
+                  </select>
+                  <button onClick={() => markAll('P')} className="bg-emerald-600 text-white px-3 py-2 rounded-lg text-xs font-semibold">
+                    {t('सभी Present', 'All Present')}
+                  </button>
+                  <button onClick={() => markAll('A')} className="bg-rose-600 text-white px-3 py-2 rounded-lg text-xs font-semibold">
+                    {t('सभी Absent', 'All Absent')}
+                  </button>
+                </div>
+
+                {attStudents.length === 0 ? (
+                  <div className="bg-white p-8 rounded-xl text-center text-slate-500 text-sm border">
+                    {t('हाज़िरी लगाने के लिए पहले छात्र जोड़ें।', 'Add students first to mark attendance.')}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {attStudents.map(s => {
+                      const status = (data.attendance[attDate] || {})[s.id];
+                      return (
+                        <div key={s.id} className="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-sm">{s.name}</div>
+                            <div className="text-xs text-slate-500">{s.className} • {s.batch}</div>
+                          </div>
+                          <div className="flex gap-1.5">
+                            {['P', 'A', 'L', 'LT'].map(st => (
+                              <button
+                                key={st}
+                                onClick={() => markAttendance(s.id, st)}
+                                className={`w-10 h-9 rounded-lg text-xs font-bold border ${
+                                  status === st
+                                    ? st === 'P' ? 'bg-emerald-600 text-white border-emerald-600'
+                                    : st === 'A' ? 'bg-rose-600 text-white border-rose-600'
+                                    : st === 'L' ? 'bg-amber-500 text-white border-amber-500'
+                                    : 'bg-sky-600 text-white border-sky-600'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200'
+                                }`}
+                              >
+                                {st}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* FEES */}
+            {tab === 'fees' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xl font-bold">{t('फीस प्रबंधन', 'Fees Management')}</h2>
+                  <button onClick={() => setShowAddPayment(!showAddPayment)} className="bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-semibold">
+                    {showAddPayment ? t('बंद करें', 'Close') : `+ ${t('फीस जमा करें', 'Record Fee')}`}
+                  </button>
+                </div>
+
+                {showAddPayment && (
+                  <form onSubmit={handleAddPayment} className="bg-white p-4 rounded-xl border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <select required value={newPayment.studentId} onChange={e => {
+                      const st = data.students.find(x => x.id === e.target.value);
+                      setNewPayment({...newPayment, studentId: e.target.value, amount: st ? st.monthlyFee : ''});
+                    }} className="border p-2.5 rounded-lg text-sm">
+                      <option value="">{t('छात्र चुनें *', 'Select Student *')}</option>
+                      {data.students.map(s => <option key={s.id} value={s.id}>{s.name} ({s.className})</option>)}
+                    </select>
+                    <input type="month" value={newPayment.month} onChange={e => setNewPayment({...newPayment, month: e.target.value})} className="border p-2.5 rounded-lg text-sm" />
+                    <input required type="number" placeholder={t('राशि (₹) *', 'Amount (₹) *')} value={newPayment.amount} onChange={e => setNewPayment({...newPayment, amount: e.target.value})} className="border p-2.5 rounded-lg text-sm" />
+                    <select value={newPayment.method} onChange={e => setNewPayment({...newPayment, method: e.target.value})} className="border p-2.5 rounded-lg text-sm">
+                      <option>Cash</option>
+                      <option>UPI</option>
+                      <option>Bank Transfer</option>
+                      <option>Other</option>
+                    </select>
+                    <button type="submit" className="md:col-span-2 bg-emerald-600 text-white py-2.5 rounded-lg font-bold text-sm">
+                      {t('पेमेंट सेव करें', 'Save Payment')}
+                    </button>
+                  </form>
+                )}
+
+                {data.payments.length === 0 ? (
+                  <div className="bg-white p-8 rounded-xl text-center text-slate-500 text-sm border">
+                    {t('अभी कोई फीस रिकॉर्ड नहीं है।', 'No fee payments recorded yet.')}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {data.payments.map(p => (
+                      <div key={p.txId} className="bg-white p-3.5 rounded-xl border border-slate-200 flex items-center justify-between">
+                        <div>
+                          <div className="font-bold text-sm">{p.studentName} <span className="text-xs font-normal text-slate-500">({p.className})</span></div>
+                          <div className="text-xs text-slate-500">{p.txId} • {p.month} • {p.method} • {formatDDMMYYYY(p.date)}</div>
+                        </div>
+                        <div className="font-extrabold text-emerald-600">₹{p.amount}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* SETTINGS */}
+            {tab === 'settings' && (
+              <div className="space-y-4">
+                <h2 className="text-xl font-bold">{t('सेटिंग्स', 'Settings')}</h2>
+                <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-2 text-sm">
+                  <p><strong>{t('संस्थान का नाम:', 'Institute:')}</strong> {data.settings.instituteName}</p>
+                  <p><strong>{t('पता:', 'Address:')}</strong> {data.settings.address}</p>
+                  <p className="text-xs text-slate-500 pt-2">
+                    {t('आपका सारा डेटा आपके फोन/ब्राउज़र में सुरक्षित रूप से सेव होता है।', 'All data is safely stored in your device browser storage.')}
+                  </p>
+                </div>
+                <button onClick={clearAllData} className="bg-rose-600 text-white px-4 py-2.5 rounded-lg text-sm font-bold">
+                  {t('सारा डेटा साफ़ करें (Reset)', 'Clear All Data (Reset)')}
+                </button>
+              </div>
+            )}
+          </main>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
